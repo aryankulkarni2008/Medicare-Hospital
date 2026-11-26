@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { authService } from '../../../../LandingPage/src/services/authService';
+import { authService } from '../../../../src/services/authService';
 import {
   LayoutDashboard,
   User,
@@ -128,3 +128,4 @@ export const Sidebar = ({ isMobileOpen, closeMobileSidebar }) => {
 };
 
 export default Sidebar;
+

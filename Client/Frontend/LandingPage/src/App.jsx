@@ -7,7 +7,7 @@ import DoctorRegister from './pages/auth/DoctorRegister';
 
 import PatientPortal from './components/patient/PatientPortal';
 import AdminPortal from './components/admin/AdminPortal';
-import DoctorPortal from '../../Doctor module/src/App';
+import DoctorPortal from '../Doctor module/src/App';
 import { authService } from './services/authService';
 
 export default function App() {

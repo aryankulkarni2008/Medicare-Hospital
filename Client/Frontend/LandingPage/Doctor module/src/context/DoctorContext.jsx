@@ -4,7 +4,7 @@ import {
   initialNotifications,
 } from '../mock/data';
 
-import { authService } from '../../../LandingPage/src/services/authService';
+import { authService } from '../../../src/services/authService';
 
 const DoctorContext = createContext();
 
@@ -483,3 +483,4 @@ export const DoctorProvider = ({ children }) => {
 };
 
 export const useDoctor = () => useContext(DoctorContext);
+
