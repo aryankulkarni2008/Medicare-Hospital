@@ -1,22 +1,11 @@
 // ============================================================
-// MediCare Hospital — Demo Auth Service
-// Frontend-only temporary authentication.
-//
-// FUTURE BACKEND REPLACEMENT:
-// Replace the credential-check blocks below with:
-//   POST /api/auth/login  →  { user: { id, name, email, role }, token }
-// Then store the returned token in localStorage and use role-based routing.
+// MediCare Hospital — Auth Service
+// All API calls use the centralized API_BASE_URL so that
+// switching environments only
+// requires updating the VITE_API_URL environment variable.
 // ============================================================
 
-const API_URL = 'http://localhost:5000/api/patients/';
-
-// ─── Admin Demo Credentials ──────────────────────────────────
-const ADMIN_CREDENTIALS = {
-  email: 'aryankulkarni2048@gmail.com',
-  password: 'Aryan@123',
-  name: 'Aryan Kulkarni',
-  role: 'admin'
-};
+import { API_BASE_URL } from '../config/api';
 
 // DOCTOR_CREDENTIALS demo removed, now using real backend
 
@@ -24,7 +13,7 @@ export const authService = {
   // ─── PATIENT AUTH ─────────────────────────────────────────
   async authenticatePatient(email, password) {
     try {
-      const response = await fetch(API_URL + 'login', {
+      const response = await fetch(`${API_BASE_URL}/api/patients/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -56,7 +45,7 @@ export const authService = {
 
   async registerPatient(patientData) {
     try {
-      const response = await fetch(API_URL + 'register', {
+      const response = await fetch(`${API_BASE_URL}/api/patients/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -100,7 +89,7 @@ export const authService = {
   },
 
   isLoggedIn() {
-    return !!localStorage.getItem('medicare_patient_user');
+    return !!this.getCurrentPatient()?.token;
   },
 
   logoutPatient() {
@@ -111,11 +100,17 @@ export const authService = {
   // ─── APPOINTMENTS ─────────────────────────────────────────
   async createAppointment(appointmentData) {
     try {
-      const response = await fetch('http://localhost:5000/api/appointments', {
+      const patient = this.getCurrentPatient();
+      const headers = {
+        'Content-Type': 'application/json',
+      };
+      if (patient?.token) {
+        headers['Authorization'] = `Bearer ${patient.token}`;
+      }
+
+      const response = await fetch(`${API_BASE_URL}/api/appointments`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify(appointmentData),
       });
 
@@ -132,10 +127,37 @@ export const authService = {
     }
   },
 
+  async cancelPatientAppointment(appointmentId) {
+    try {
+      const patient = this.getCurrentPatient();
+      const headers = {
+        'Content-Type': 'application/json',
+      };
+      if (patient?.token) {
+        headers['Authorization'] = `Bearer ${patient.token}`;
+      }
+
+      const response = await fetch(`${API_BASE_URL}/api/appointments/${appointmentId}/status`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ status: 'Cancelled', reason: 'Cancelled by patient' }),
+      });
+
+      const data = await response.json();
+      if (response.ok) {
+        return { success: true, data };
+      }
+      return { success: false, message: data.message || 'Failed to cancel appointment.' };
+    } catch (error) {
+      console.error('Error cancelling appointment:', error);
+      return { success: false, message: 'Server error. Please try again later.' };
+    }
+  },
+
   // ─── ADMIN AUTH ───────────────────────────────────────────
   async authenticateAdmin(email, password) {
     try {
-      const response = await fetch('http://localhost:5000/api/admin/login', {
+      const response = await fetch(`${API_BASE_URL}/api/admin/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -167,7 +189,7 @@ export const authService = {
 
   async registerAdmin(adminData) {
     try {
-      const response = await fetch('http://localhost:5000/api/admin/register', {
+      const response = await fetch(`${API_BASE_URL}/api/admin/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -206,7 +228,7 @@ export const authService = {
   },
 
   isAdminLoggedIn() {
-    return !!localStorage.getItem('medicare_admin_user');
+    return !!this.getCurrentAdmin()?.token;
   },
 
   logoutAdmin() {
@@ -216,7 +238,7 @@ export const authService = {
   // ─── DOCTOR AUTH ──────────────────────────────────────────
   async authenticateDoctor(doctorId, password) {
     try {
-      const response = await fetch('http://localhost:5000/api/doctors/login', {
+      const response = await fetch(`${API_BASE_URL}/api/doctors/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -249,7 +271,7 @@ export const authService = {
 
   async registerDoctorRequest(doctorData) {
     try {
-      const response = await fetch('http://localhost:5000/api/doctors/register', {
+      const response = await fetch(`${API_BASE_URL}/api/doctors/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -272,7 +294,7 @@ export const authService = {
 
   async getDoctors() {
     try {
-      const response = await fetch('http://localhost:5000/api/doctors');
+      const response = await fetch(`${API_BASE_URL}/api/doctors`);
       if (response.ok) {
         return await response.json();
       } else {
@@ -287,7 +309,7 @@ export const authService = {
 
   async getDoctorById(id) {
     try {
-      const response = await fetch(`http://localhost:5000/api/doctors/${id}`);
+      const response = await fetch(`${API_BASE_URL}/api/doctors/${id}`);
       if (response.ok) {
         return await response.json();
       } else {
@@ -308,10 +330,7 @@ export const authService = {
       if (admin?.token) {
         headers['Authorization'] = `Bearer ${admin.token}`;
       }
-      if (admin?.email) {
-        headers['x-admin-email'] = admin.email;
-      }
-      const response = await fetch('http://localhost:5000/api/patients', { headers });
+      const response = await fetch(`${API_BASE_URL}/api/patients`, { headers });
       if (response.ok) {
         return await response.json();
       } else {
@@ -331,10 +350,7 @@ export const authService = {
       if (admin?.token) {
         headers['Authorization'] = `Bearer ${admin.token}`;
       }
-      if (admin?.email) {
-        headers['x-admin-email'] = admin.email;
-      }
-      const response = await fetch(`http://localhost:5000/api/patients/${id}`, { headers });
+      const response = await fetch(`${API_BASE_URL}/api/patients/${id}`, { headers });
       if (response.ok) {
         return await response.json();
       } else {
@@ -349,7 +365,12 @@ export const authService = {
 
   async getAllAppointments() {
     try {
-      const response = await fetch('http://localhost:5000/api/appointments');
+      const admin = this.getCurrentAdmin();
+      const headers = {};
+      if (admin?.token) {
+        headers['Authorization'] = `Bearer ${admin.token}`;
+      }
+      const response = await fetch(`${API_BASE_URL}/api/appointments`, { headers });
       if (response.ok) {
         return await response.json();
       } else {
@@ -364,7 +385,12 @@ export const authService = {
 
   async getPatientAppointments(patientId) {
     try {
-      const response = await fetch(`http://localhost:5000/api/appointments/patient/${patientId}`);
+      const token = this.getCurrentPatient()?.token || this.getCurrentAdmin()?.token;
+      const headers = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const response = await fetch(`${API_BASE_URL}/api/appointments/patient/${patientId}`, { headers });
       if (response.ok) {
         return await response.json();
       } else {
@@ -380,7 +406,12 @@ export const authService = {
   // ─── ADMIN DOCTOR REQUESTS ──────────────────────────────────
   async getDoctorRequests() {
     try {
-      const response = await fetch('http://localhost:5000/api/admin/requests/doctors');
+      const admin = this.getCurrentAdmin();
+      const headers = {};
+      if (admin?.token) {
+        headers['Authorization'] = `Bearer ${admin.token}`;
+      }
+      const response = await fetch(`${API_BASE_URL}/api/admin/requests/doctors`, { headers });
       if (response.ok) {
         return await response.json();
       } else {
@@ -395,8 +426,14 @@ export const authService = {
 
   async acceptDoctorRequest(id) {
     try {
-      const response = await fetch(`http://localhost:5000/api/admin/requests/doctors/${id}/accept`, {
+      const admin = this.getCurrentAdmin();
+      const headers = {};
+      if (admin?.token) {
+        headers['Authorization'] = `Bearer ${admin.token}`;
+      }
+      const response = await fetch(`${API_BASE_URL}/api/admin/requests/doctors/${id}/accept`, {
         method: 'POST',
+        headers,
       });
       const data = await response.json();
       return { success: response.ok, message: data.message };
@@ -408,8 +445,14 @@ export const authService = {
 
   async rejectDoctorRequest(id) {
     try {
-      const response = await fetch(`http://localhost:5000/api/admin/requests/doctors/${id}/reject`, {
+      const admin = this.getCurrentAdmin();
+      const headers = {};
+      if (admin?.token) {
+        headers['Authorization'] = `Bearer ${admin.token}`;
+      }
+      const response = await fetch(`${API_BASE_URL}/api/admin/requests/doctors/${id}/reject`, {
         method: 'POST',
+        headers,
       });
       const data = await response.json();
       return { success: response.ok, message: data.message };
@@ -422,7 +465,7 @@ export const authService = {
   // ─── DOCTOR AVAILABILITY ──────────────────────────────────
   async getDoctorAvailability(doctorId) {
     try {
-      const response = await fetch(`http://localhost:5000/api/availability/doctor/${doctorId}`);
+      const response = await fetch(`${API_BASE_URL}/api/availability/doctor/${doctorId}`);
       const text = await response.text();
       try {
         const data = JSON.parse(text);
@@ -441,13 +484,11 @@ export const authService = {
     try {
       const doctor = this.getCurrentDoctor();
       const token = doctor?.token;
-      const doctorId = doctor?.doctorId || doctor?.id;
 
       const headers = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      if (doctorId) headers['x-doctor-id'] = doctorId;
 
-      const response = await fetch('http://localhost:5000/api/availability/me', { headers });
+      const response = await fetch(`${API_BASE_URL}/api/availability/me`, { headers });
       const text = await response.text();
       try {
         return JSON.parse(text);
@@ -465,23 +506,16 @@ export const authService = {
     try {
       const doctor = this.getCurrentDoctor();
       const token = doctor?.token;
-      const doctorId = doctor?.doctorId || doctor?.id;
 
       const headers = {
         'Content-Type': 'application/json',
       };
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      if (doctorId) headers['x-doctor-id'] = doctorId;
 
-      const payload = {
-        doctorId,
-        ...availabilityData,
-      };
-
-      const response = await fetch('http://localhost:5000/api/availability', {
+      const response = await fetch(`${API_BASE_URL}/api/availability`, {
         method: 'POST',
         headers,
-        body: JSON.stringify(payload),
+        body: JSON.stringify(availabilityData),
       });
 
       const text = await response.text();
@@ -506,7 +540,7 @@ export const authService = {
 
   async getDoctorSlots(doctorId, date) {
     try {
-      const response = await fetch(`http://localhost:5000/api/availability/doctor/${doctorId}/slots?date=${date}`);
+      const response = await fetch(`${API_BASE_URL}/api/availability/doctor/${doctorId}/slots?date=${date}`);
       const text = await response.text();
       let data = null;
       try {
@@ -539,7 +573,7 @@ export const authService = {
   },
 
   isDoctorLoggedIn() {
-    return !!localStorage.getItem('medicare_doctor_user');
+    return !!this.getCurrentDoctor()?.token;
   },
 
   logoutDoctor() {

@@ -135,7 +135,7 @@ const getDoctorAvailability = async (req, res) => {
 // @access  Private (Doctor)
 const getMyAvailability = async (req, res) => {
   try {
-    const doctorId = req.doctor ? req.doctor.doctorId : req.headers['x-doctor-id'];
+    const doctorId = req.doctor?.doctorId;
 
     if (!doctorId) {
       return res.status(401).json({ success: false, message: 'Doctor not authenticated' });
@@ -172,14 +172,11 @@ const getMyAvailability = async (req, res) => {
 // @access  Private (Doctor)
 const updateAvailability = async (req, res) => {
   try {
-    // Identify doctor from auth middleware, token, or request body
-    let doctorId = req.doctor ? req.doctor.doctorId : null;
-    if (!doctorId && req.body && req.body.doctorId) {
-      doctorId = req.body.doctorId;
-    }
+    // Identify doctor strictly from JWT auth middleware
+    const doctorId = req.doctor?.doctorId;
 
     if (!doctorId) {
-      return res.status(400).json({ success: false, message: 'Doctor ID is required to save availability.' });
+      return res.status(401).json({ success: false, message: 'Doctor authentication required.' });
     }
 
     const { weeklySchedule, slotDuration } = req.body;

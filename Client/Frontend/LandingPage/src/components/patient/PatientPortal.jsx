@@ -27,17 +27,21 @@ import PatientSettingsPage from '../../pages/patient/PatientSettingsPage';
 
 // Authentication Service
 import { authService } from '../../services/authService';
+import { API_BASE_URL } from '../../config/api';
 
 export default function PatientPortal() {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const loggedInUser = authService.getCurrentUser();
 
-  // If not logged in, redirect to login page
   if (!authService.isLoggedIn()) {
     return <Navigate to="/login" replace />;
   }
 
-  const loggedInUser = authService.getCurrentUser();
+  return <AuthenticatedPatientPortal loggedInUser={loggedInUser} />;
+}
+
+function AuthenticatedPatientPortal({ loggedInUser }) {
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [patient, setPatient] = useState(() => {
     const storedProfile = localStorage.getItem('medicare_patient_profile');
@@ -59,7 +63,7 @@ export default function PatientPortal() {
         const token = loggedInUser?.token;
         if (!token) return;
 
-        const res = await fetch('http://localhost:5000/api/patients/profile', {
+        const res = await fetch(`${API_BASE_URL}/api/patients/profile`, {
           headers: {
             'Authorization': `Bearer ${token}`
           }
@@ -129,7 +133,11 @@ export default function PatientPortal() {
         const currentUser = authService.getCurrentPatient();
         if (!currentUser?.id) return;
         
-        const res = await fetch(`http://localhost:5000/api/appointments/patient/${currentUser.id}`);
+        const headers = {};
+        if (currentUser?.token) {
+          headers['Authorization'] = `Bearer ${currentUser.token}`;
+        }
+        const res = await fetch(`${API_BASE_URL}/api/appointments/patient/${currentUser.id}`, { headers });
         if (res.ok) {
           const data = await res.json();
           // Map backend format to frontend format if needed
@@ -182,7 +190,13 @@ export default function PatientPortal() {
   };
 
   // State Handlers
-  const handleCancelAppointment = (appointmentId) => {
+  const handleCancelAppointment = async (appointmentId) => {
+    const result = await authService.cancelPatientAppointment(appointmentId);
+    if (!result.success) {
+      console.error('Failed to cancel appointment:', result.message);
+      return;
+    }
+
     setAppointments((prev) =>
       prev.map((apt) =>
         apt.id === appointmentId ? { ...apt, status: 'Cancelled' } : apt

@@ -33,17 +33,10 @@ const createAppointmentRequest = async (req, res) => {
       return res.status(404).json({ message: 'Doctor not found.' });
     }
 
-    // 2. Validate patient exists
-    let patient = null;
-    if (patientId && patientId.match(/^[0-9a-fA-F]{24}$/)) {
-      patient = await Patient.findById(patientId);
-    }
+    // 2. Use authenticated patient from JWT middleware (prevent impersonation)
+    const patient = req.patient;
     if (!patient) {
-      patient = await Patient.findOne({ email: req.body.patientEmail });
-    }
-    if (!patient) {
-      // If patientId is string or test ID, ensure we handle gracefully
-      return res.status(404).json({ message: 'Patient not found. Please log in again.' });
+      return res.status(401).json({ message: 'Patient authentication required. Please log in again.' });
     }
 
     // 3. Validate doctor availability in database
@@ -159,11 +152,14 @@ const getAllAppointments = async (req, res) => {
 
 // @desc    Get all appointments for a specific doctor
 // @route   GET /api/appointments/doctor/:doctorId
-// @access  Public
+// @access  Private (Doctor owner)
 const getDoctorAppointments = async (req, res) => {
   try {
     const { doctorId } = req.params;
-    const appointments = await Appointment.find({ doctorId }).sort({ createdAt: -1 });
+    if (req.doctor.doctorId !== doctorId && req.doctor._id.toString() !== doctorId) {
+      return res.status(403).json({ message: 'Forbidden: cannot access another doctor\'s appointments.' });
+    }
+    const appointments = await Appointment.find({ doctorId: req.doctor.doctorId }).sort({ createdAt: -1 });
     res.json(appointments);
   } catch (error) {
     console.error('Error fetching doctor appointments:', error);
@@ -173,10 +169,13 @@ const getDoctorAppointments = async (req, res) => {
 
 // @desc    Get all appointments for a specific patient
 // @route   GET /api/appointments/patient/:patientId
-// @access  Public
+// @access  Private (Patient owner or Admin)
 const getPatientAppointments = async (req, res) => {
   try {
     const { patientId } = req.params;
+    if (req.patient && req.patient._id.toString() !== patientId) {
+      return res.status(403).json({ message: 'Forbidden: cannot access another patient\'s appointments.' });
+    }
     const appointments = await Appointment.find({ patientId }).sort({ createdAt: -1 });
     res.json(appointments);
   } catch (error) {
@@ -185,17 +184,35 @@ const getPatientAppointments = async (req, res) => {
   }
 };
 
-// @desc    Update appointment status (Accept/Reject/Complete)
+// @desc    Update appointment status (Accept/Reject/Complete/Cancel)
 // @route   PUT /api/appointments/:id/status
-// @access  Public
+// @access  Private (Doctor owner or Patient owner cancelling)
 const updateAppointmentStatus = async (req, res) => {
   try {
     const { id } = req.params; // this is the custom appointmentId (e.g. APT-1234)
     const { status, reason } = req.body;
 
+    const allowedStatuses = ['Confirmed', 'Rejected', 'Completed', 'Cancelled'];
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({ message: 'Invalid appointment status.' });
+    }
+
     const appointment = await Appointment.findOne({ appointmentId: id });
     if (!appointment) {
       return res.status(404).json({ message: 'Appointment not found.' });
+    }
+
+    if (req.doctor) {
+      if (appointment.doctorId !== req.doctor.doctorId) {
+        return res.status(403).json({ message: 'Forbidden: you can only update your own appointments.' });
+      }
+    } else if (req.patient) {
+      if (appointment.patientId.toString() !== req.patient._id.toString()) {
+        return res.status(403).json({ message: 'Forbidden: you can only cancel your own appointments.' });
+      }
+      if (status !== 'Cancelled') {
+        return res.status(403).json({ message: 'Forbidden: patients may only cancel appointments.' });
+      }
     }
 
     appointment.status = status;

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '../../src/config/api';
 
 // Centralized Mock Data
 import { 
@@ -38,7 +39,7 @@ export default function App() {
   const [activities, setActivities] = useState(initialActivities);
 
   React.useEffect(() => {
-    fetch('http://localhost:5000/api/doctors')
+    fetch(`${API_BASE_URL}/api/doctors`)
       .then((res) => res.json())
       .then((docs) => {
         if (Array.isArray(docs) && docs.length > 0) {

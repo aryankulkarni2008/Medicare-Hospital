@@ -15,6 +15,7 @@ import {
   HeartPulse,
   Loader
 } from 'lucide-react';
+import { API_BASE_URL } from '../../../../src/config/api';
 
 export default function AdminPatientDetailsPage() {
   const { id } = useParams();
@@ -34,15 +35,14 @@ export default function AdminPatientDetailsPage() {
 
         const headers = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (adminUser?.email) headers['x-admin-email'] = adminUser.email;
 
         // Fetch patient
-        const patientRes = await fetch(`http://localhost:5000/api/patients/${id}`, { headers });
+        const patientRes = await fetch(`${API_BASE_URL}/api/patients/${id}`, { headers });
         if (!patientRes.ok) throw new Error('Patient not found');
         const patientData = await patientRes.json();
 
         // Fetch appointments
-        const apptRes = await fetch(`http://localhost:5000/api/appointments/patient/${id}`, { headers });
+        const apptRes = await fetch(`${API_BASE_URL}/api/appointments/patient/${id}`, { headers });
         let apptsData = [];
         if (apptRes.ok) {
           apptsData = await apptRes.json();

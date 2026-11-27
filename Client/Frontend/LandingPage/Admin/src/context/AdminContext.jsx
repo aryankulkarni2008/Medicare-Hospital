@@ -8,6 +8,8 @@ import {
   initialNotifications,
   initialActivities
 } from '../data/adminMockData';
+import { API_BASE_URL } from '../../../src/config/api';
+import { authService } from '../../../src/services/authService';
 
 const AdminContext = createContext();
 
@@ -25,15 +27,13 @@ export const AdminProvider = ({ children }) => {
   React.useEffect(() => {
     const fetchRealData = async () => {
       try {
-        const adminUserStr = localStorage.getItem('medicare_admin_user');
-        const adminUser = adminUserStr ? JSON.parse(adminUserStr) : null;
+        const adminUser = authService.getCurrentAdmin();
         const token = adminUser?.token;
         const headers = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (adminUser?.email) headers['x-admin-email'] = adminUser.email;
         
         // Fetch real patients
-        const resPatients = await fetch('http://localhost:5000/api/patients', { headers });
+        const resPatients = await fetch(`${API_BASE_URL}/api/patients`, { headers });
         if (resPatients.ok) {
           const data = await resPatients.json();
           const mappedPatients = data.map(p => ({
@@ -51,10 +51,9 @@ export const AdminProvider = ({ children }) => {
         }
 
         // Fetch real appointments to populate dashboard counts
-        const resAppts = await fetch('http://localhost:5000/api/appointments', { headers });
+        const resAppts = await fetch(`${API_BASE_URL}/api/appointments`, { headers });
         if (resAppts.ok) {
           const apptData = await resAppts.json();
-          // The dashboard needs appointment objects with date, status, doctorId, etc.
           const mappedAppts = apptData.map(a => ({
             id: a._id,
             patientId: a.patientId,
@@ -63,6 +62,58 @@ export const AdminProvider = ({ children }) => {
             status: a.status
           }));
           setAppointments(mappedAppts);
+        }
+
+        // Fetch real approved doctors
+        const docs = await authService.getDoctors();
+        if (Array.isArray(docs)) {
+          const mappedDocs = docs.map(d => ({
+            id: d.doctorId || d._id,
+            doctorId: d.doctorId,
+            name: d.fullName,
+            email: d.email,
+            phone: d.phoneNumber,
+            age: d.age,
+            gender: d.gender,
+            address: d.address,
+            specialty: d.specialization,
+            department: d.department,
+            experience: d.yearsOfExperience,
+            fee: 150,
+            degree: d.medicalDegree,
+            college: d.medicalCollege,
+            licenseNumber: d.registrationLicenceNumber,
+            previousClinic: d.previousHospital || 'N/A',
+            about: `Dr. ${d.fullName} is a specialist in ${d.specialization} with ${d.yearsOfExperience} years of experience.`,
+            status: 'Active',
+            photo: "https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&q=80&w=300",
+          }));
+          setDoctors(mappedDocs);
+        }
+
+        // Fetch real pending doctor requests
+        const reqs = await authService.getDoctorRequests();
+        if (Array.isArray(reqs)) {
+          const mappedReqs = reqs.map(r => ({
+            id: r._id,
+            name: r.fullName,
+            age: r.age,
+            gender: r.gender,
+            email: r.email,
+            phone: r.phoneNumber,
+            address: r.address,
+            specialty: r.specialization,
+            experience: r.yearsOfExperience,
+            degree: r.medicalDegree,
+            college: r.medicalCollege,
+            licenseNumber: r.registrationLicenceNumber,
+            preferredDepartment: r.department,
+            previousClinic: r.previousHospital || 'N/A',
+            preferredDoctorId: r.preferredDoctorId,
+            status: 'Pending',
+            photo: "https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&q=80&w=300",
+          }));
+          setDoctorRequests(mappedReqs);
         }
       } catch (err) {
         console.error("Failed to fetch real data in context:", err);
@@ -79,13 +130,20 @@ export const AdminProvider = ({ children }) => {
     }, 4000);
   };
 
-  const approveDoctorRequest = (requestId) => {
+  const approveDoctorRequest = async (requestId) => {
     const request = doctorRequests.find(r => r.id === requestId);
     if (!request) return;
 
+    const result = await authService.acceptDoctorRequest(requestId);
+    if (!result.success) {
+      showAlert(result.message || "Failed to approve doctor request.", "error");
+      return;
+    }
+
     // 1. Create a new doctor from request info
     const newDoctor = {
-      id: `doc_${Date.now()}`,
+      id: request.preferredDoctorId || `doc_${Date.now()}`,
+      doctorId: request.preferredDoctorId,
       name: request.name,
       email: request.email,
       phone: request.phone,
@@ -136,9 +194,15 @@ export const AdminProvider = ({ children }) => {
     showAlert("Doctor request approved successfully.", "success");
   };
 
-  const rejectDoctorRequest = (requestId) => {
+  const rejectDoctorRequest = async (requestId) => {
     const request = doctorRequests.find(r => r.id === requestId);
     if (!request) return;
+
+    const result = await authService.rejectDoctorRequest(requestId);
+    if (!result.success) {
+      showAlert(result.message || "Failed to reject doctor request.", "error");
+      return;
+    }
 
     // 1. Update Request Status to Rejected
     setDoctorRequests(prev => prev.map(r => r.id === requestId ? { ...r, status: 'Rejected' } : r));

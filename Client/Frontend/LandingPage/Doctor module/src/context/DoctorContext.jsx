@@ -5,6 +5,7 @@ import {
 } from '../mock/data';
 
 import { authService } from '../../../src/services/authService';
+import { API_BASE_URL } from '../../../src/config/api';
 
 const DoctorContext = createContext();
 
@@ -31,6 +32,9 @@ const safeJsonParse = async (res) => {
 export const DoctorProvider = ({ children }) => {
   const currentUser = authService.getCurrentDoctor();
   const doctorIdentifier = currentUser?.doctorId || currentUser?.id || currentUser?._id;
+  const authHeaders = currentUser?.token
+    ? { Authorization: `Bearer ${currentUser.token}` }
+    : {};
 
   const [doctorProfile, setDoctorProfile] = useState({
     ...initialDoctorProfile,
@@ -53,7 +57,7 @@ export const DoctorProvider = ({ children }) => {
   useEffect(() => {
     if (doctorIdentifier) {
       // 1. Fetch Doctor details
-      fetch(`http://localhost:5000/api/doctors/${doctorIdentifier}`)
+      fetch(`${API_BASE_URL}/api/doctors/${doctorIdentifier}`)
         .then((res) => safeJsonParse(res))
         .then((doc) => {
           if (doc && (doc.doctorId || doc.fullName)) {
@@ -74,7 +78,9 @@ export const DoctorProvider = ({ children }) => {
         .catch((err) => console.error('Error fetching doctor details:', err));
 
       // 2. Fetch Appointments
-      fetch(`http://localhost:5000/api/appointments/doctor/${doctorIdentifier}`)
+      fetch(`${API_BASE_URL}/api/appointments/doctor/${doctorIdentifier}`, {
+        headers: authHeaders,
+      })
         .then((res) => safeJsonParse(res))
         .then((data) => {
           if (Array.isArray(data)) {
@@ -88,7 +94,9 @@ export const DoctorProvider = ({ children }) => {
         .catch((err) => console.error('Error fetching appointments:', err));
 
       // 3. Fetch Notifications
-      fetch(`http://localhost:5000/api/notifications/doctor/${doctorIdentifier}`)
+      fetch(`${API_BASE_URL}/api/notifications/doctor/${doctorIdentifier}`, {
+        headers: authHeaders,
+      })
         .then((res) => safeJsonParse(res))
         .then((data) => {
           if (Array.isArray(data)) {
@@ -103,7 +111,7 @@ export const DoctorProvider = ({ children }) => {
 
       // 4. Fetch Doctor Availability from MongoDB
       setIsAvailabilityLoading(true);
-      fetch(`http://localhost:5000/api/availability/doctor/${doctorIdentifier}`)
+      fetch(`${API_BASE_URL}/api/availability/doctor/${doctorIdentifier}`)
         .then((res) => safeJsonParse(res))
         .then((data) => {
           setIsAvailabilityLoading(false);
@@ -163,9 +171,9 @@ export const DoctorProvider = ({ children }) => {
   // Appointment Actions
   const acceptAppointment = async (id) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/appointments/${id}/status`, {
+      const res = await fetch(`${API_BASE_URL}/api/appointments/${id}/status`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ status: 'Confirmed' }),
       });
       if (res.ok) {
@@ -176,7 +184,9 @@ export const DoctorProvider = ({ children }) => {
 
         // Refetch notifications
         if (doctorIdentifier) {
-          fetch(`http://localhost:5000/api/notifications/doctor/${doctorIdentifier}`)
+          fetch(`${API_BASE_URL}/api/notifications/doctor/${doctorIdentifier}`, {
+            headers: authHeaders,
+          })
             .then((r) => safeJsonParse(r))
             .then((data) => {
               if (Array.isArray(data)) {
@@ -200,9 +210,9 @@ export const DoctorProvider = ({ children }) => {
 
   const rejectAppointment = async (id, reason = 'Doctor unavailable') => {
     try {
-      const res = await fetch(`http://localhost:5000/api/appointments/${id}/status`, {
+      const res = await fetch(`${API_BASE_URL}/api/appointments/${id}/status`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ status: 'Rejected', reason }),
       });
       if (res.ok) {
@@ -215,7 +225,9 @@ export const DoctorProvider = ({ children }) => {
 
         // Refetch notifications
         if (doctorIdentifier) {
-          fetch(`http://localhost:5000/api/notifications/doctor/${doctorIdentifier}`)
+          fetch(`${API_BASE_URL}/api/notifications/doctor/${doctorIdentifier}`, {
+            headers: authHeaders,
+          })
             .then((r) => safeJsonParse(r))
             .then((data) => {
               if (Array.isArray(data)) {
@@ -238,9 +250,9 @@ export const DoctorProvider = ({ children }) => {
   };
 
   const completeAppointment = (id) => {
-    fetch(`http://localhost:5000/api/appointments/${id}/status`, {
+    fetch(`${API_BASE_URL}/api/appointments/${id}/status`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({ status: 'Completed' }),
     }).catch((err) => console.error(err));
 
@@ -254,9 +266,9 @@ export const DoctorProvider = ({ children }) => {
   };
 
   const cancelAppointment = (id, reason = 'Cancelled by doctor') => {
-    fetch(`http://localhost:5000/api/appointments/${id}/status`, {
+    fetch(`${API_BASE_URL}/api/appointments/${id}/status`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({ status: 'Cancelled', reason }),
     }).catch((err) => console.error(err));
 
@@ -287,15 +299,11 @@ export const DoctorProvider = ({ children }) => {
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
       }
-      if (targetDocId) {
-        headers['x-doctor-id'] = targetDocId;
-      }
 
-      const response = await fetch('http://localhost:5000/api/availability', {
+      const response = await fetch(`${API_BASE_URL}/api/availability`, {
         method: 'POST',
         headers: headers,
         body: JSON.stringify({
-          doctorId: targetDocId,
           weeklySchedule: newSchedule || weeklySchedule,
           slotDuration: newDuration || slotDuration,
         }),
@@ -325,7 +333,10 @@ export const DoctorProvider = ({ children }) => {
   // Notifications Actions
   const markNotificationAsRead = async (id) => {
     try {
-      await fetch(`http://localhost:5000/api/notifications/${id}/read`, { method: 'PUT' });
+      await fetch(`${API_BASE_URL}/api/notifications/${id}/read`, {
+        method: 'PUT',
+        headers: authHeaders,
+      });
       setNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, read: true } : n))
       );
@@ -338,8 +349,8 @@ export const DoctorProvider = ({ children }) => {
     try {
       if (doctorIdentifier) {
         await fetch(
-          `http://localhost:5000/api/notifications/doctor/${doctorIdentifier}/read-all`,
-          { method: 'PUT' }
+          `${API_BASE_URL}/api/notifications/doctor/${doctorIdentifier}/read-all`,
+          { method: 'PUT', headers: authHeaders }
         );
         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
         showToast('All notifications marked as read.', 'info');

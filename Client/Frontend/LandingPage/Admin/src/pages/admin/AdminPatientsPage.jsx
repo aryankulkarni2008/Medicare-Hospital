@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import AdminPatientTable from '../../components/admin/AdminPatientTable';
 import { Search, Users, Loader } from 'lucide-react';
+import { API_BASE_URL } from '../../../../src/config/api';
 
 export default function AdminPatientsPage() {
   const [patients, setPatients] = useState([]);
@@ -17,9 +18,8 @@ export default function AdminPatientsPage() {
 
         const headers = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (adminUser?.email) headers['x-admin-email'] = adminUser.email;
 
-        const response = await fetch('http://localhost:5000/api/patients', { headers });
+        const response = await fetch(`${API_BASE_URL}/api/patients`, { headers });
 
         if (!response.ok) {
           throw new Error('Failed to fetch patients');
